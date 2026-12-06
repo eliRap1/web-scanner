@@ -183,7 +183,7 @@ def start_scan(request: Request, payload: StartScanRequest = Body(...)):
     }
 
 
-@router.get("/{job_id}", response_model=Union[List[ScanTarget], Dict[str, str]])
+@router.get("/{job_id}")
 def get_scan_status(job_id: str, request: Request):
     """
     Get the final results of a completed scan.
@@ -255,8 +255,10 @@ def get_scan_logs(job_id: str, request: Request):
         return logs
     except PermissionError:
         raise HTTPException(status_code=403, detail="Access denied")
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        import logging
+        logging.getLogger("scans.logs").exception("Error fetching scan logs")
+        raise HTTPException(status_code=500, detail="Internal server error")
     finally:
         conn.close()
         
