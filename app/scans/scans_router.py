@@ -233,8 +233,12 @@ def get_scan_logs(job_id: str, request: Request):
     
     
     # 1. Get the DB scan_id from the UUID
+    # TODO(audit): uuid_to_db_id is an in-memory map pruned after JOB_RETAIN_SECONDS (1 h).
+    # Scans completed more than 1 hour ago will return 404 here even though they exist in
+    # the DB.  Fix: persist the UUID in the Scans table (new column + migration) and fall
+    # back to a DB lookup when the in-memory entry is missing.
     db_scan_id = uuid_to_db_id.get(job_id)
-    
+
     if not db_scan_id:
         raise HTTPException(status_code=404, detail="Job not found")
     
@@ -255,8 +259,10 @@ def get_scan_logs(job_id: str, request: Request):
         return logs
     except PermissionError:
         raise HTTPException(status_code=403, detail="Access denied")
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        import logging as _logging
+        _logging.getLogger("scans.logs").exception("Failed to retrieve logs for scan %s", job_id)
+        raise HTTPException(status_code=500, detail="Failed to retrieve scan logs")
     finally:
         conn.close()
         
@@ -315,11 +321,11 @@ def get_scan_vulnerabilities(job_id: str, request: Request):
     conn = db.get_connection()
     try:
         vulns = db.get_vulnerabilities_for_scan(
-            conn, 
-            db_scan_id, 
+            conn,
+            db_scan_id,
             request.state.user["user_id"],
             request.state.user["role"]
         )
-        return {"vulnerabilities": vulns}
+        return {"vulnerabilities": [dict(v) for v in vulns]}
     finally:
         conn.close()
