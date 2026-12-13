@@ -55,9 +55,10 @@ def _start_and_wait(client, token, url="https://example.com", max_pages=1, enabl
     """Start a scan and poll until completed/failed (max ~4s)."""
     headers = _auth_headers(token)
 
+    # Credentials must be in the JSON body, not query params (see StartScanRequest Body(...))
     r = client.post(
         "/scan/",
-        params={"url": url, "max_pages": max_pages, "enable_graph_analysis": enable_graph_analysis},
+        json={"url": url, "max_pages": max_pages, "enable_graph_analysis": enable_graph_analysis},
         headers=headers,
     )
     assert r.status_code == 200, r.text
@@ -198,7 +199,7 @@ class TestGraphAPIEndpoints:
 
         r = app_client.post(
             "/scan/",
-            params={"url": "https://example.com", "max_pages": 1},
+            json={"url": "https://example.com", "max_pages": 1},
             headers=headers,
         )
         assert r.status_code == 200, r.text
