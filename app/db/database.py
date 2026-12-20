@@ -826,7 +826,14 @@ def get_vulnerabilities_for_scan(conn, scan_id, user_id, user_role):
     rows = c.execute("""
         SELECT * FROM Vulnerabilities 
         WHERE scan_id = ? 
-        ORDER BY severity DESC, timestamp DESC
+        ORDER BY CASE severity
+                     WHEN 'critical' THEN 4
+                     WHEN 'high' THEN 3
+                     WHEN 'medium' THEN 2
+                     WHEN 'low' THEN 1
+                     ELSE 0
+                 END DESC,
+                 timestamp DESC
     """, (scan_id,)).fetchall()
     return rows
 
