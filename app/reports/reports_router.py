@@ -14,8 +14,8 @@ Reports include:
 - Remediation guidance with code examples
 - Methodology explanation
 
-All endpoints require authentication. View/download endpoints also accept
-token as a query parameter to support opening reports in new browser tabs.
+All endpoints require authentication via the Authorization: Bearer header.
+Tokens are not accepted as query parameters (they would leak into logs/referers).
 """
 
 from fastapi import APIRouter, HTTPException, Request, Query
