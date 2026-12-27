@@ -151,7 +151,12 @@ def start_scan(request: Request, payload: StartScanRequest = Body(...)):
         if payload.target_login_url else None
     )
 
-    # Step 1: Handle target site authentication (if provided)
+    # Step 1 (before any outbound network I/O): Verify the requesting user is authenticated
+    current_user_id = request.state.user["user_id"] if getattr(request.state, "user", None) else None
+    if not current_user_id:
+        raise HTTPException(status_code=401, detail="User must be logged in to start a scan.")
+
+    # Step 2: Handle target site authentication (if provided)
     cookies_to_pass = None
     if payload.target_username and payload.target_password and target_login_url:
         auth_manager = AuthenticationManager()
@@ -160,11 +165,6 @@ def start_scan(request: Request, payload: StartScanRequest = Body(...)):
         )
         if login_session:
             cookies_to_pass = requests.utils.dict_from_cookiejar(login_session.cookies)
-
-    # Step 2: Verify the requesting user is authenticated
-    current_user_id = request.state.user["user_id"] if request.state.user else None
-    if not current_user_id:
-        raise HTTPException(status_code=401, detail="User must be logged in to start a scan.")
 
     # Step 3: Queue the scan job for background processing
     job_id = add_job(
@@ -239,7 +239,7 @@ def get_scan_logs(job_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Job not found")
     
     # 2. Get current user
-    current_user = request.state.user
+    current_user = getattr(request.state, "user", None)
     if not current_user:
         raise HTTPException(status_code=401, detail="Unauthorized")
     
@@ -255,8 +255,12 @@ def get_scan_logs(job_id: str, request: Request):
         return logs
     except PermissionError:
         raise HTTPException(status_code=403, detail="Access denied")
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception("Failed to fetch scan logs")
+        raise HTTPException(status_code=500, detail="Failed to fetch scan logs")
     finally:
         conn.close()
         
